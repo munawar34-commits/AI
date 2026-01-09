@@ -1,0 +1,49 @@
+import pandas as pd
+import re
+import pickle
+from nltk.stem.porter import PorterStemmer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import PassiveAggressiveClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, confusion_matrix
+
+# 1. Load Data (Data Source: ISOT/Kaggle style corpus) [cite: 11]
+df = pd.read_csv('alb-fake-news-corpus.csv')
+df = df.dropna(subset=['title', 'content', 'fake_news'])
+df['text'] = df['title'] + " " + df['content']
+df['label'] = df['fake_news'].apply(lambda x: 'FAKE' if x else 'REAL')
+
+# 2. Preprocessing: Detail text-cleaning steps [cite: 12]
+ps = PorterStemmer()
+def clean_text(text):
+    text = str(text).lower() # lowering case [cite: 12]
+    text = re.sub(r'\[.*?\]', '', text) # removing punctuation [cite: 12]
+    text = re.sub(r'https?://\S+|www\.\S+', '', text)
+    text = re.sub(r'\W', ' ', text)
+    words = text.split()
+    words = [ps.stem(word) for word in words] # stemming [cite: 12]
+    return " ".join(words)
+
+df['clean_text'] = df['text'].apply(clean_text)
+
+# 3. Feature Extraction & AI Model Selection [cite: 13, 14]
+x_train, x_test, y_train, y_test = train_test_split(df['clean_text'], df['label'], test_size=0.2, random_state=7)
+
+tfidf_vectorizer = TfidfVectorizer(max_df=0.7) # TF-IDF Vectorization [cite: 13]
+tfidf_train = tfidf_vectorizer.fit_transform(x_train)
+tfidf_test = tfidf_vectorizer.transform(x_test)
+
+pac = PassiveAggressiveClassifier(max_iter=50) # Chosen algorithm [cite: 14]
+pac.fit(tfidf_train, y_train)
+
+# 4. Success Metrics [cite: 23]
+y_pred = pac.predict(tfidf_test)
+score = accuracy_score(y_test, y_pred)
+print(f"Final Accuracy: {score*100:.2f}%") # Aim for 90%+ 
+print("Confusion Matrix:") # Use Confusion Matrix to track Precision/Recall [cite: 23]
+print(confusion_matrix(y_test, y_pred, labels=['REAL', 'FAKE']))
+
+# 5. Save components for Streamlit UI [cite: 19]
+pickle.dump(pac, open('model.pkl', 'wb'))
+pickle.dump(tfidf_vectorizer, open('tfidf_vectorizer.pkl', 'wb'))
+print("Files 'model.pkl' and 'tfidf_vectorizer.pkl' saved to Desktop\AI")
